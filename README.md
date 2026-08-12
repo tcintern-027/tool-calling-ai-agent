@@ -1,33 +1,34 @@
-# Task 9 — AI Tool-Using Agent
+# AI Tool-Using Assistant
 
-An AI assistant built with **LangChain, LangGraph, Groq, OpenWeather, and LangSmith** that can reason about user requests, select appropriate external tools, execute them, and use their results to generate responses.
-
-The project demonstrates the core architecture of an AI agent: an LLM is not limited to generating text, but can interact with external systems through tools.
+A multi-step AI agent built with **LangGraph, LangChain, Groq, and Python**. The agent can reason about a user's request, select the appropriate tool, execute it, pass the result back through the workflow, and continue until a final response can be produced.
 
 ## Features
 
-* LLM-powered AI assistant
-* LangGraph-based agent workflow
-* LangChain tool calling
-* Calculator tool
-* Real-time weather data through OpenWeather API
-* Automatic tool selection
-* Multi-step tool execution
-* External API error handling
-* LangSmith tracing and observability
-* Environment-based configuration
-* Interactive CLI interface
+- LangGraph-based agent workflow
+- Typed agent state with message history
+- Conditional routing between agent and tool execution
+- Multiple tool support
+- Calculator tool for mathematical expressions
+- Real-time weather tool powered by the OpenWeather API
+- Multi-step tool workflows
+- Tool results passed back into the agent state
+- Graceful handling of calculator and weather API errors
+- Location disambiguation for supported Pakistani cities
+- System prompt for controlled tool usage and fictional-location handling
+- LangSmith tracing and monitoring
+- CLI-based interaction
 
 ## Tech Stack
 
-* **Python**
-* **LangChain**
-* **LangGraph**
-* **Groq**
-* **OpenWeather API**
-* **LangSmith**
-* **Requests**
-* **python-dotenv**
+- Python
+- LangChain
+- LangGraph
+- Groq
+- Llama 3.3 70B Versatile
+- OpenWeather API
+- LangSmith
+- Requests
+- python-dotenv
 
 ## Project Structure
 
@@ -36,9 +37,9 @@ Task 9 AI Agents/
 │
 ├── app/
 │   ├── __init__.py
-│   ├── main.py
 │   ├── agent.py
 │   ├── config.py
+│   ├── main.py
 │   │
 │   ├── graph/
 │   │   ├── __init__.py
@@ -54,344 +55,256 @@ Task 9 AI Agents/
 ├── .gitignore
 ├── README.md
 └── requirements.txt
-```
+Agent Workflow
 
-## Architecture
+The agent follows a cyclic LangGraph workflow:
 
-The assistant uses a LangGraph workflow to control the agent loop.
+User Request
+     │
+     ▼
+┌─────────────┐
+│    Agent    │
+│ Analyze     │
+│ Request     │
+└──────┬──────┘
+       │
+       ▼
+  Tool Required?
+    /       \
+  Yes        No
+   │          │
+   ▼          ▼
+┌─────────┐  Final
+│  Tools  │ Response
+│ Execute │
+└────┬────┘
+     │
+     ▼
+ Update State
+     │
+     ▼
+   Agent
+     │
+     └──────► Continue until final response
 
-```text
-                         User Request
-                              │
-                              ▼
-                       ┌─────────────┐
-                       │  LangGraph  │
-                       │    Agent    │
-                       └──────┬──────┘
-                              │
-                              ▼
-                         ┌─────────┐
-                         │ Groq LLM│
-                         └────┬────┘
-                              │
-                 ┌────────────┴────────────┐
-                 │                         │
-          Tool required              No tool required
-                 │                         │
-                 ▼                         ▼
-          ┌─────────────┐             Final Response
-          │ Tool Router │
-          └──────┬──────┘
-                 │
-          ┌──────┴──────────┐
-          │                 │
-          ▼                 ▼
-     Calculator          Weather
-                            │
-                            ▼
-                     OpenWeather API
-                            │
-                            ▼
-                       Tool Result
-                            │
-                            ▼
-                         Groq LLM
-                            │
-                            ▼
-                      Final Response
-```
+The workflow consists of:
 
-The agent follows the general loop:
+State — stores conversation messages and tool results.
+Agent Node — sends the current state to the LLM.
+Tool Node — executes tools selected by the agent.
+Conditional Routing — determines whether another tool execution is required or the workflow should finish.
+State Updates — tool results are added back to the graph state before the next agent step.
+Available Tools
+Calculator
 
-```text
-Reason → Decide → Act → Observe → Respond
-```
+The calculator tool handles arithmetic expressions such as:
 
-When the LLM determines that an external tool is necessary, LangGraph routes the request to the appropriate tool. The tool result is then added back to the message state and passed to the LLM for the final response.
+875 * 46
 
-## Tools
-
-### Calculator
-
-The calculator tool handles mathematical operations.
+It validates expressions before evaluation and handles errors such as division by zero and excessively long expressions.
 
 Example:
 
-```text
-What is 875 * 46?
-```
+You: What is 875 * 46?
 
-The agent can also perform multi-step calculations:
+Assistant: The result of 875 * 46 is 40250.
+Weather
 
-```text
-What is 876 * 23 and then add 555?
-```
+The weather tool retrieves current weather information using the OpenWeather API.
 
-The LLM can determine that the calculation requires a tool and execute the required operation before producing the final answer.
+It provides:
 
-### Weather
-
-The weather tool retrieves current weather information through the **OpenWeather Current Weather API**.
-
-It provides information including:
-
-* Temperature
-* Feels-like temperature
-* Humidity
-* Weather conditions
-* Wind speed
-* Wind direction
-* Atmospheric pressure
-* Visibility
+Temperature
+Feels-like temperature
+Weather condition
+Humidity
+Wind speed
+Wind direction
+Atmospheric pressure
+Visibility
+Resolved location and coordinates
 
 Example:
 
-```text
-What is the current weather in Lahore?
-```
+You: What is the current weather in Lahore?
 
-The weather request flows through:
+Assistant: The current weather in Lahore is 32.4°C with a clear sky.
+It feels like 39.4°C due to humidity. The humidity is 66%,
+wind speed is 2.7 m/s, and wind direction is 101°.
+The atmospheric pressure is 1001 hPa, and visibility is 10.0 km.
 
-```text
-User
- ↓
-LangGraph Agent
- ↓
-Groq
- ↓
+The weather tool also disambiguates supported Pakistani cities by explicitly resolving them within Pakistan.
+
+Multi-Step Tool Usage
+
+The agent can use multiple tools sequentially when a request requires it.
+
+For example:
+
+You: What is the current temperature in Lahore in Fahrenheit?
+
+The agent performs:
+
+Agent
+  ↓
 Weather Tool
- ↓
-OpenWeather API
- ↓
-Weather Result
- ↓
-Groq
- ↓
+  ↓
+Current Lahore temperature: 32.4°C
+  ↓
+Agent
+  ↓
+Calculator
+  ↓
+32.4°C → 90.32°F
+  ↓
+Agent
+  ↓
 Final Response
-```
 
-The OpenWeather API key is stored in the `.env` file and is excluded from version control.
+This demonstrates LangGraph's ability to coordinate multiple tool calls and pass intermediate results through the workflow.
 
-## LangGraph Workflow
+Handling Invalid or Fictional Locations
 
-The agent workflow is implemented using `StateGraph` and `ToolNode`.
+The agent is instructed not to fabricate weather information for fictional locations.
 
-```text
-START
-  │
-  ▼
-Agent
-  │
-  ├────────────── No tool call ──────────────► END
-  │
-  ▼
-Tools
-  │
-  ▼
-Agent
-  │
-  ▼
-END
-```
+For example:
 
-The agent state maintains the conversation messages using LangGraph's message reducer.
+You: What is the weather in Zootopia?
 
-When the model returns a tool call, the workflow routes execution to the `ToolNode`. After the tool executes, control returns to the agent so the LLM can interpret the tool result.
+Assistant: Zootopia is a fictional city and does not exist in the real world.
+As a result, I cannot provide the current weather for this location.
 
-## LangSmith
+This prevents the agent from treating an arbitrary location returned by a geocoding/weather service as necessarily valid in the user's intended context.
 
-LangSmith is integrated for tracing and observability of the agent workflow.
+Error Handling
 
-Tracing allows the execution of the system to be inspected, including:
+The tools include defensive error handling.
 
-* LLM calls
-* Agent execution
-* Tool calls
-* Tool results
-* Workflow execution
-* Latency
-* Errors
+Calculator
 
-The project uses a dedicated LangSmith project:
+Handles:
 
-```env
-LANGSMITH_PROJECT=task-9-ai-agents
-```
+Invalid characters
+Division by zero
+Invalid mathematical expressions
+Excessively long expressions
+Other evaluation errors
 
-This makes it possible to inspect how the agent decides which tools to use and how the workflow executes.
+Example:
 
-## Environment Variables
+You: Calculate 10 / 0
 
-Create a `.env` file in the project root:
+Assistant: The expression 10 / 0 is undefined in mathematics because
+division by zero is not allowed.
+Weather
 
-```env
-GROQ_API_KEY=your_groq_api_key_here
+Handles:
+
+Missing API key
+Invalid API key
+API activation issues
+City not found
+Request timeout
+Connection failures
+API request failures
+Invalid API responses
+Environment Variables
+
+Create a .env file in the project root:
+
+GROQ_API_KEY=your_groq_api_key
+OPENWEATHER_API_KEY=your_openweather_api_key
 
 LANGSMITH_TRACING=true
-LANGSMITH_API_KEY=your_langsmith_api_key_here
+LANGSMITH_API_KEY=your_langsmith_api_key
 LANGSMITH_PROJECT=task-9-ai-agents
 
-OPENWEATHER_API_KEY=your_openweather_api_key_here
-```
+Never commit .env or API keys to GitHub.
 
-Never commit the `.env` file.
+The repository includes .env.example for configuring the required environment variables.
 
-The repository includes `.env.example` containing placeholder values.
+Installation
 
-## Installation
+Clone the repository and navigate into the project:
 
-Clone the repository:
+cd "C:\Internship Tasks\Task 9 AI Agents"
 
-```bash
-git clone <repository-url>
-cd "Task 9 AI Agents"
-```
+Create and activate a virtual environment if required:
 
-Create a virtual environment:
-
-```powershell
 python -m venv venv
-```
-
-Activate the environment:
-
-```powershell
 .\venv\Scripts\Activate.ps1
-```
 
 Install dependencies:
 
-```powershell
 pip install -r requirements.txt
-```
+Running the Application
 
-## Running the Application
+From the project root:
 
-Start the assistant from the project root:
-
-```powershell
 python -m app.main
-```
 
-The application provides an interactive CLI:
+The application starts an interactive CLI:
 
-```text
 ============================================================
 AI TOOL-USING ASSISTANT
 ============================================================
 Type 'exit' to quit.
 
-You: What is 875 * 46?
+You:
 
-Assistant: The result of 875 * 46 is 40250.
-```
+Enter requests and type exit to terminate the application.
 
-Type:
+Example Requests
+Calculator
+What is 875 * 46?
+Weather
+What is the current weather in Lahore?
+Multi-Step Workflow
+What is the current temperature in Islamabad in Fahrenheit?
+Error Handling
+Calculate 10 / 0
+Fictional Location Handling
+What is the weather in Zootopia?
+LangSmith
 
-```text
-exit
-```
+LangSmith tracing is integrated into the project to monitor agent execution.
 
-to close the application.
+A request involving multiple tools can be inspected as a workflow containing:
 
-## Testing the Weather Tool
+Agent
+  ↓
+Weather Tool
+  ↓
+Agent
+  ↓
+Calculator
+  ↓
+Agent
+  ↓
+Final Response
 
-The weather tool can also be tested independently.
+This makes it possible to inspect tool calls, intermediate results, execution flow, and model behavior.
 
-### Lahore
+Assignment Coverage
 
-```powershell
-python -c "from app.tools.weather import get_weather; print(get_weather.invoke({'city': 'Lahore'}))"
-```
+This project demonstrates the core concepts of the LangGraph agent workflow:
 
-### Islamabad
+LangGraph State
+Nodes and Edges
+Tool Nodes
+Conditional Routing
+Multi-Step Agent Workflows
+Handling Tool Results
+Multiple Tool Usage
+Error Handling
+LangSmith Tracing
+Security
 
-```powershell
-python -c "from app.tools.weather import get_weather; print(get_weather.invoke({'city': 'Islamabad'}))"
-```
+API keys are loaded from environment variables and should never be hard-coded into the source code.
 
-Testing the tool independently makes it easier to distinguish between API issues and agent/workflow issues.
+Make sure .env remains excluded from version control:
 
-## Error Handling
+.env
+License
 
-The weather tool handles common external API failures, including:
-
-* Invalid API keys
-* Inactive API keys
-* City not found
-* Request timeouts
-* Connection failures
-* HTTP request errors
-* Invalid API responses
-
-Instead of allowing an external API failure to crash the application, the tool returns a controlled error message that can be handled by the agent.
-
-## Example Interactions
-
-### Mathematical Query
-
-```text
-You: What is 875 * 46?
-
-Assistant: The result of 875 * 46 is 40250.
-```
-
-### Weather Query
-
-```text
-You: What is the current weather in Lahore?
-
-Assistant: Current weather in Lahore, Pakistan: ...
-```
-
-### Multi-Step Calculation
-
-```text
-You: What is 876 * 23 and then add 555?
-
-Assistant: The answer to 876 * 23 is 20148.
-Then, adding 555 to that result gives 20703.
-```
-
-### General Question
-
-```text
-You: What is an AI agent?
-
-Assistant: An AI agent is a system that can reason about a
-task, select tools, perform actions, and use the results
-to generate an appropriate response.
-```
-
-For general questions that do not require external tools, the LLM can respond directly without invoking a tool.
-
-## Core Concepts Demonstrated
-
-This project demonstrates how modern AI agents combine:
-
-* Large Language Models
-* Tool Calling
-* Function Calling
-* External APIs
-* LangGraph State Machines
-* Tool Execution
-* Multi-step Reasoning
-* Error Handling
-* Observability
-* Agent Workflows
-
-The key distinction between a normal LLM call and an agent is that the agent can determine when it needs to interact with external tools and incorporate the resulting information into its response.
-
-## Project Goal
-
-The purpose of this project is to build a practical foundation for AI agent development using the LangChain and LangGraph ecosystem.
-
-Instead of simply asking an LLM for an answer, the system allows the model to:
-
-1. Understand the user's request.
-2. Determine whether a tool is necessary.
-3. Select an appropriate tool.
-4. Execute the tool.
-5. Receive the tool result.
-6. Incorporate the result into the conversation.
-7. Generate the final response.
+This project was developed for educational and internship purposes.
