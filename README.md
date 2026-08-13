@@ -1,34 +1,31 @@
 # AI Tool-Using Assistant
 
-A multi-step AI agent built with **LangGraph, LangChain, Groq, and Python**. The agent can reason about a user's request, select the appropriate tool, execute it, pass the result back through the workflow, and continue until a final response can be produced.
+A multi-step AI agent built with **Python, LangChain, LangGraph, and Groq**. The agent can intelligently select and execute tools, maintain conversation context, and coordinate multiple tool calls through a structured LangGraph workflow.
 
 ## Features
 
 - LangGraph-based agent workflow
-- Typed agent state with message history
-- Conditional routing between agent and tool execution
-- Multiple tool support
+- Conversation memory using LangGraph state and checkpoints
+- Multiple conversation sessions using unique thread IDs
+- `/new` command to start a new conversation
+- `/reset` command to clear the current conversation
 - Calculator tool for mathematical expressions
-- Real-time weather tool powered by the OpenWeather API
-- Multi-step tool workflows
-- Tool results passed back into the agent state
-- Graceful handling of calculator and weather API errors
-- Location disambiguation for supported Pakistani cities
-- System prompt for controlled tool usage and fictional-location handling
+- Real-time weather tool using the OpenWeather API
+- Multi-step tool execution
+- Context-aware follow-up questions
+- Graceful handling of tool/API errors
 - LangSmith tracing and monitoring
-- CLI-based interaction
 
 ## Tech Stack
 
-- Python
-- LangChain
-- LangGraph
-- Groq
-- Llama 3.3 70B Versatile
-- OpenWeather API
-- LangSmith
-- Requests
-- python-dotenv
+- **Python**
+- **LangChain**
+- **LangGraph**
+- **Groq / Llama 3.3 70B**
+- **OpenWeather API**
+- **LangSmith**
+- **Requests**
+- **python-dotenv**
 
 ## Project Structure
 
@@ -36,275 +33,156 @@ A multi-step AI agent built with **LangGraph, LangChain, Groq, and Python**. The
 Task 9 AI Agents/
 │
 ├── app/
-│   ├── __init__.py
 │   ├── agent.py
 │   ├── config.py
 │   ├── main.py
 │   │
 │   ├── graph/
-│   │   ├── __init__.py
 │   │   └── workflow.py
 │   │
 │   └── tools/
-│       ├── __init__.py
 │       ├── calculator.py
 │       └── weather.py
 │
-├── .env
 ├── .env.example
 ├── .gitignore
 ├── README.md
 └── requirements.txt
-Agent Workflow
+```
 
-The agent follows a cyclic LangGraph workflow:
+## LangGraph Workflow
 
-User Request
-     │
-     ▼
-┌─────────────┐
-│    Agent    │
-│ Analyze     │
-│ Request     │
-└──────┬──────┘
-       │
-       ▼
-  Tool Required?
-    /       \
-  Yes        No
-   │          │
-   ▼          ▼
-┌─────────┐  Final
-│  Tools  │ Response
-│ Execute │
-└────┬────┘
-     │
-     ▼
- Update State
-     │
-     ▼
-   Agent
-     │
-     └──────► Continue until final response
+The agent uses a cyclic LangGraph workflow:
 
-The workflow consists of:
+```text
+User Input
+    ↓
+Agent
+    ↓
+Tool Required?
+   ↙       ↘
+ Yes        No
+  ↓          ↓
+Tools     Final Answer
+  ↓
+Update State
+  ↓
+Agent
+```
 
-State — stores conversation messages and tool results.
-Agent Node — sends the current state to the LLM.
-Tool Node — executes tools selected by the agent.
-Conditional Routing — determines whether another tool execution is required or the workflow should finish.
-State Updates — tool results are added back to the graph state before the next agent step.
-Available Tools
-Calculator
+The graph stores conversation messages in its state, allowing the agent to use previous messages when handling follow-up questions.
 
-The calculator tool handles arithmetic expressions such as:
+## Tools
 
-875 * 46
+### Calculator
 
-It validates expressions before evaluation and handles errors such as division by zero and excessively long expressions.
+Evaluates mathematical expressions and validates input before execution.
+
+### Weather
+
+Retrieves current weather information from OpenWeather, including:
+
+- Temperature
+- Feels-like temperature
+- Weather conditions
+- Humidity
+- Wind speed and direction
+- Atmospheric pressure
+- Visibility
+- Resolved location and coordinates
+
+The weather tool also handles invalid locations, API errors, connection errors, and timeouts.
+
+## Conversation Memory
+
+Each conversation receives a unique `thread_id`.
 
 Example:
 
-You: What is 875 * 46?
+```text
+My name is Zarwan.
+→ What is my name?
+→ Your name is Zarwan.
+```
 
-Assistant: The result of 875 * 46 is 40250.
-Weather
+Starting a new conversation creates a separate thread:
 
-The weather tool retrieves current weather information using the OpenWeather API.
+```text
+/new
+```
 
-It provides:
+The current conversation can be cleared with:
 
-Temperature
-Feels-like temperature
-Weather condition
-Humidity
-Wind speed
-Wind direction
-Atmospheric pressure
-Visibility
-Resolved location and coordinates
+```text
+/reset
+```
 
-Example:
+This keeps different conversations isolated while allowing the agent to maintain context across multiple turns and tool calls.
 
-You: What is the current weather in Lahore?
+## Setup
 
-Assistant: The current weather in Lahore is 32.4°C with a clear sky.
-It feels like 39.4°C due to humidity. The humidity is 66%,
-wind speed is 2.7 m/s, and wind direction is 101°.
-The atmospheric pressure is 1001 hPa, and visibility is 10.0 km.
+Clone the repository and enter the project directory:
 
-The weather tool also disambiguates supported Pakistani cities by explicitly resolving them within Pakistan.
+```powershell
+git clone <repository-url>
+cd "Task 9 AI Agents"
+```
 
-Multi-Step Tool Usage
+Install dependencies:
 
-The agent can use multiple tools sequentially when a request requires it.
+```powershell
+pip install -r requirements.txt
+```
 
-For example:
+Create the environment file:
 
-You: What is the current temperature in Lahore in Fahrenheit?
+```powershell
+Copy-Item .env.example .env
+```
 
-The agent performs:
+Add the required API keys to `.env`:
 
-Agent
-  ↓
-Weather Tool
-  ↓
-Current Lahore temperature: 32.4°C
-  ↓
-Agent
-  ↓
-Calculator
-  ↓
-32.4°C → 90.32°F
-  ↓
-Agent
-  ↓
-Final Response
-
-This demonstrates LangGraph's ability to coordinate multiple tool calls and pass intermediate results through the workflow.
-
-Handling Invalid or Fictional Locations
-
-The agent is instructed not to fabricate weather information for fictional locations.
-
-For example:
-
-You: What is the weather in Zootopia?
-
-Assistant: Zootopia is a fictional city and does not exist in the real world.
-As a result, I cannot provide the current weather for this location.
-
-This prevents the agent from treating an arbitrary location returned by a geocoding/weather service as necessarily valid in the user's intended context.
-
-Error Handling
-
-The tools include defensive error handling.
-
-Calculator
-
-Handles:
-
-Invalid characters
-Division by zero
-Invalid mathematical expressions
-Excessively long expressions
-Other evaluation errors
-
-Example:
-
-You: Calculate 10 / 0
-
-Assistant: The expression 10 / 0 is undefined in mathematics because
-division by zero is not allowed.
-Weather
-
-Handles:
-
-Missing API key
-Invalid API key
-API activation issues
-City not found
-Request timeout
-Connection failures
-API request failures
-Invalid API responses
-Environment Variables
-
-Create a .env file in the project root:
-
+```env
 GROQ_API_KEY=your_groq_api_key
 OPENWEATHER_API_KEY=your_openweather_api_key
 
 LANGSMITH_TRACING=true
 LANGSMITH_API_KEY=your_langsmith_api_key
 LANGSMITH_PROJECT=task-9-ai-agents
+```
 
-Never commit .env or API keys to GitHub.
+Run the assistant:
 
-The repository includes .env.example for configuring the required environment variables.
-
-Installation
-
-Clone the repository and navigate into the project:
-
-cd "C:\Internship Tasks\Task 9 AI Agents"
-
-Create and activate a virtual environment if required:
-
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-
-Install dependencies:
-
-pip install -r requirements.txt
-Running the Application
-
-From the project root:
-
+```powershell
 python -m app.main
+```
 
-The application starts an interactive CLI:
+## Example
 
-============================================================
-AI TOOL-USING ASSISTANT
-============================================================
-Type 'exit' to quit.
+```text
+You: What is the current weather in Lahore?
 
-You:
+[TOOLS] Executing selected tool(s)...
+[TOOLS] Result: Current weather information...
 
-Enter requests and type exit to terminate the application.
+Assistant: The current weather in Lahore is ...
 
-Example Requests
-Calculator
-What is 875 * 46?
-Weather
-What is the current weather in Lahore?
-Multi-Step Workflow
-What is the current temperature in Islamabad in Fahrenheit?
-Error Handling
-Calculate 10 / 0
-Fictional Location Handling
-What is the weather in Zootopia?
-LangSmith
+You: What about in Fahrenheit?
 
-LangSmith tracing is integrated into the project to monitor agent execution.
+[TOOLS] Executing selected tool(s)...
+[TOOLS] Result: 91.4
 
-A request involving multiple tools can be inspected as a workflow containing:
+Assistant: The current temperature in Lahore is 91.4°F.
+```
 
-Agent
-  ↓
-Weather Tool
-  ↓
-Agent
-  ↓
-Calculator
-  ↓
-Agent
-  ↓
-Final Response
+## Commands
 
-This makes it possible to inspect tool calls, intermediate results, execution flow, and model behavior.
+```text
+/new     Start a new conversation
+/reset   Reset the current conversation
+exit     Exit the application
+```
 
-Assignment Coverage
+## Purpose
 
-This project demonstrates the core concepts of the LangGraph agent workflow:
-
-LangGraph State
-Nodes and Edges
-Tool Nodes
-Conditional Routing
-Multi-Step Agent Workflows
-Handling Tool Results
-Multiple Tool Usage
-Error Handling
-LangSmith Tracing
-Security
-
-API keys are loaded from environment variables and should never be hard-coded into the source code.
-
-Make sure .env remains excluded from version control:
-
-.env
-License
-
-This project was developed for educational and internship purposes.
+This project demonstrates how **LangGraph manages state, conversation memory, conditional routing, tool execution, and multi-step agent workflows** while integrating external APIs and LangSmith observability.
